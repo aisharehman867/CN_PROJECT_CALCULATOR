@@ -1,0 +1,56 @@
+# CalcVault Phase 2
+
+## Networking, Architecture & Tools Guide
+CalcVault Phase 2 expands the application across a two-VM host-only lab network (`192.168.58.0/24`), separating frontend serving, reverse proxying, REST API execution, and persistent PostgreSQL storage.
+
+## Technologies & Tools Used
+* Vue 3, Vite & `vue-router`
+* Nginx (`1.28.3`)
+* FastAPI & Uvicorn
+* PostgreSQL, SQLAlchemy & `psycopg2-binary`
+* PyJWT, `bcrypt` & `cryptography` (`Fernet`)
+* Git & GitHub
+* Linux CLI (`ip`, `ss`, `curl`, `ssh`)
+
+## Architecture Overview
+Browser (Client)
+   │
+   ▼ HTTP (:80)
+VM1: 58-web (192.168.58.10) ──► Nginx (serves Vue dist/ & proxies /api)
+   │
+   ▼ HTTP (:8000)
+VM2: 58-api (192.168.58.20) ──► FastAPI / Uvicorn ──► PostgreSQL (:5432)
+
+
+## Installed Tools & Use Cases
+
+* **Vue 3 + Vite + `vue-router`:** Builds the frontend views (register, login, calculator dashboard, calculation history, change password) and compiles static production files into `frontend/dist/`.
+* **Nginx (`1.28.3`):** Runs on `58-web` (`192.168.58.10`) to serve the static Vue bundle and reverse-proxy `/api` requests to `58-api` on port `8000`.
+* **FastAPI + Uvicorn:** Runs on `58-api` (`192.168.58.20`) to serve REST endpoints (`/api/v1/health`, `/api/v1/whoami`, authentication, and calculation history).
+* **PostgreSQL, SQLAlchemy & `psycopg2-binary`:** Stores user accounts and calculation history persistently and connects Python/SQLAlchemy models (`User`, `CalcRecord`) to PostgreSQL.
+* **PyJWT, `bcrypt` & `cryptography`:** Handles JWT session tokens, password hashing with `bcrypt`, and symmetric encryption (`Fernet`) for sensitive fields such as phone numbers.
+* **Git & GitHub:** Tracks code updates across `backend/` and `frontend/` and keeps commits synced on the `main` branch.
+* **Linux CLI (`ip`, `ss`, `curl`, `ssh`):** Inspects network interfaces, routes, neighbor entries, listening ports (`ss -tulnp`), HTTP responses, and remote VM connections.
+
+## Phase 2 Networking & Architecture Q&A
+### 1. What are the subnet details, and how does VM1 choose between direct delivery and the default gateway?
+On the `192.168.58.0/24` host-only subnet (mask `255.255.255.0`), the network address is `192.168.58.0`, the broadcast address is `192.168.58.255`, 
+and there are `254` usable host IPs (`192.168.58.1`–`192.168.58.254`). VM1 checks its routing table (`ip route`) and sends traffic directly over the local 
+interface (`enp0s8`) when the destination lies inside `192.168.58.0/24`, or forwards it to a gateway when outside the local subnet.
+
+### 2. How does Linux resolve hostnames via `/etc/nsswitch.conf` and DNS?
+Linux reads `/etc/nsswitch.conf` (for example `hosts: files dns`) to determine lookup order: it checks local files like `/etc/hosts` first (such as mapping `192.168.58.20` to `api.lab.local`)
+and then queries DNS if not found locally. Without a DNS server configured, external domain names cannot be resolved via DNS, whereas configuring a DNS server allows domain-to-IP resolution.
+
+### 3. What is the difference between `127.0.0.1`, `0.0.0.0`, and a specific IP for backend and database services?
+`127.0.0.1` accepts connections only from the local machine, `0.0.0.0` listens across all IPv4 interfaces, and a specific IP binds to one chosen 
+interface address. Uvicorn listens on `0.0.0.0:8000` so `58-web` can reach the API over `192.168.58.20`, while PostgreSQL stays bound locally (`127.0.0.1:5432`) so
+external clients cannot connect directly to the database.
+
+### 4. Why does the backend see Nginx's IP instead of the laptop IP, and which header carries the client IP?
+Because the browser connects to Nginx on `58-web` (`192.168.58.10`) and Nginx forwards the request to FastAPI on `58-api`, the direct TCP peer seen by the backend is Nginx. 
+Headers such as `X-Forwarded-For` (`$proxy_add_x_forwarded_for`) and `X-Real-IP` pass client address information through the reverse proxy.
+
+### 5. Why does the browser never talk to VM2 directly?
+The browser accesses `58-web` (`[http://192.168.58.10](http://192.168.58.10)`), where Nginx serves the frontend and proxies `/api` requests
+to VM2 (`58-api`). Keeping VM2 behind Nginx provides a single entry point and keeps the backend and PostgreSQL isolated from direct browser access.
