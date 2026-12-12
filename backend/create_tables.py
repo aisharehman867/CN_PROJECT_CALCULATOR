@@ -1,5 +1,5 @@
 from backend.database import Base, engine
-from backend.models import User
+from backend.models import User,Calculation
 
 if engine:
     Base.metadata.create_all(bind=engine)

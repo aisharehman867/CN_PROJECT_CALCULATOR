@@ -7,10 +7,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel,Field
 from dotenv import load_dotenv
 from sqlalchemy import create_engine,text
-from backend.routes import auth
+from backend.routes import auth, calculations
 load_dotenv()
 app=FastAPI()
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
+app.include_router(calculations.router, prefix="/api/v1/calculations", tags=["Calculations"])
 DATABASE_URL=os.getenv("DATABASE_URL")
 SERVER_IP=os.getenv("SERVER_IP")
 engine=None
